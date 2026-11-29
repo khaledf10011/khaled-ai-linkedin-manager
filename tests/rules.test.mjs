@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {canPublish,validWhen,localDate} from '../src/lib/rules.mjs';
+const base={status:'publishing',approved_at:new Date().toISOString(),approved_version:4,version:4,scheduled_at:new Date(Date.now()-2000).toISOString(),content:'محتوى',type:'text',media_urn:null};
+test('Approved exact version and due time can be published',()=>assert.equal(Boolean(canPublish(base)),true));
+test('Unapproved edit prevents publishing',()=>assert.equal(Boolean(canPublish({...base,version:5})),false));
+test('No approval prevents publishing',()=>assert.equal(Boolean(canPublish({...base,approved_at:null})),false));
+test('Non-due prevents publishing',()=>assert.equal(Boolean(canPublish({...base,scheduled_at:new Date(Date.now()+3600000).toISOString()})),false));
+test('Video must have LinkedIn media URN',()=>assert.equal(Boolean(canPublish({...base,type:'video'})),false));
+test('Valid approved video',()=>assert.equal(Boolean(canPublish({...base,type:'video',media_urn:'urn:li:video:abcd_-12'})),true));
+test('No schedule in the past',()=>assert.equal(validWhen(new Date(Date.now()-1000).toISOString()),false));
+test('Riyadh timezone uses correct date',()=>assert.equal(localDate('2026-11-18T22:20:00Z'),'2026-11-19'));
