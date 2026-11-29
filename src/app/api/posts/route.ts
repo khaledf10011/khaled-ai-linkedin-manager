@@ -1,15 +1,14 @@
 import { NextRequest } from 'next/server';
-import { adminDb } from '@/lib/db';
-import { ownerOrThrow } from '@/lib/auth';
+import { ownerOrThrow,serverAuth } from '@/lib/auth';
 import { apiError,json,requireSameOrigin } from '@/lib/http';
 import { z } from 'zod';
 export const dynamic='force-dynamic';
 const PostInput=z.object({title:z.string().trim().min(1).max(180),content:z.string().trim().min(1).max(3000),type:z.enum(['text','video']).default('text'),media_urn:z.string().max(200).nullable().optional()});
-export async function GET(){try{const user=await ownerOrThrow();const db=adminDb();const {data,error}=await db.from('posts').select('*').eq('user_id',user.id).order('created_at',{ascending:false}).limit(250);if(error)throw error;return json({posts:data||[]});}catch(e){return apiError(e);}}
-export async function POST(req:NextRequest){try{requireSameOrigin(req);const user=await ownerOrThrow();const input=PostInput.parse(await req.json());const db=adminDb();const {data,error}=await db.from('posts').insert({user_id:user.id,...input,media_urn:input.media_urn||null,status:'draft'}).select('*').single();if(error)throw error;return json({post:data},201);}catch(e){return apiError(e);}}
+export async function GET(){try{const user=await ownerOrThrow();const db=await serverAuth();const {data,error}=await db.from('posts').select('*').eq('user_id',user.id).order('created_at',{ascending:false}).limit(250);if(error)throw error;return json({posts:data||[]});}catch(e){return apiError(e);}}
+export async function POST(req:NextRequest){try{requireSameOrigin(req);const user=await ownerOrThrow();const input=PostInput.parse(await req.json());const db=await serverAuth();const {data,error}=await db.from('posts').insert({user_id:user.id,...input,media_urn:input.media_urn||null,status:'draft'}).select('*').single();if(error)throw error;return json({post:data},201);}catch(e){return apiError(e);}}
 export async function PATCH(req:NextRequest){try{
  requireSameOrigin(req);const user=await ownerOrThrow();const body=await req.json();const id=z.string().uuid().parse(body.id);const action=z.enum(['edit','review','approve','reject','schedule','reschedule','unschedule']).parse(body.action);
- const db=adminDb();const {data:old,error:readError}=await db.from('posts').select('*').eq('id',id).eq('user_id',user.id).single();if(readError||!old)throw new Error('المحتوى غير موجود');
+ const db=await serverAuth();const {data:old,error:readError}=await db.from('posts').select('*').eq('id',id).eq('user_id',user.id).single();if(readError||!old)throw new Error('المحتوى غير موجود');
  if(action==='approve'){
    const {data,error}=await db.rpc('approve_post',{p_id:id,p_user:user.id,p_version:old.version});if(error)throw error;return json({post:data});
  }
@@ -41,4 +40,4 @@ export async function PATCH(req:NextRequest){try{
  }
  const {data,error}=await db.from('posts').update(updates).eq('id',id).eq('user_id',user.id).eq('version',old.version).select('*').single();if(error||!data)throw new Error(error?.message||'حدث تعديل متزامن، أعد تحميل الصفحة');return json({post:data});
 }catch(e){return apiError(e);}}
-export async function DELETE(req:NextRequest){try{requireSameOrigin(req);const user=await ownerOrThrow();const id=z.string().uuid().parse(new URL(req.url).searchParams.get('id'));const db=adminDb();const {data:post}=await db.from('posts').select('status').eq('id',id).eq('user_id',user.id).single();if(!post||['publishing','published'].includes(post.status))throw new Error('لا يمكن حذف المنشور بعد بدء نشره');const {error}=await db.from('posts').delete().eq('id',id).eq('user_id',user.id);if(error)throw error;return json({ok:true});}catch(e){return apiError(e);}}
+export async function DELETE(req:NextRequest){try{requireSameOrigin(req);const user=await ownerOrThrow();const id=z.string().uuid().parse(new URL(req.url).searchParams.get('id'));const db=await serverAuth();const {data:post}=await db.from('posts').select('status').eq('id',id).eq('user_id',user.id).single();if(!post||['publishing','published'].includes(post.status))throw new Error('لا يمكن حذف المنشور بعد بدء نشره');const {error}=await db.from('posts').delete().eq('id',id).eq('user_id',user.id);if(error)throw error;return json({ok:true});}catch(e){return apiError(e);}}
