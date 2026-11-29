@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { createHash,timingSafeEqual } from 'node:crypto';
+import { createHash,createHmac,timingSafeEqual } from 'node:crypto';
 import { adminDb } from '@/lib/db';
 import { publishLinkedIn } from '@/lib/linkedin';
 import { json } from '@/lib/http';
@@ -9,13 +9,24 @@ function validSecret(received:string){
  const secret=process.env.CRON_SECRET;if(!secret||secret.length<24)return false;
  const a=createHash('sha256').update(received).digest();const b=createHash('sha256').update(`Bearer ${secret}`).digest();return timingSafeEqual(a,b);
 }
+// Supabase Cron signs a short-lived timestamp with HMAC to avoid putting the
+// shared secret itself into pg_net's HTTP request queue.
+function validSignedCron(req:NextRequest){
+ const secret=process.env.CRON_SECRET;
+ const timestamp=req.headers.get('x-cron-timestamp')||'';
+ const signature=req.headers.get('x-cron-signature')||'';
+ if(!secret||secret.length<24||!/^[0-9]{13}$/.test(timestamp)||!/^[a-f0-9]{64}$/i.test(signature))return false;
+ if(Math.abs(Date.now()-Number(timestamp))>120000)return false;
+ const expected=createHmac('sha256',secret).update(timestamp).digest('hex');
+ return timingSafeEqual(Buffer.from(signature.toLowerCase(),'hex'),Buffer.from(expected,'hex'));
+}
 function eligible(p:Record<string,unknown>){
  const approvedAt=typeof p.approved_at==='string'?p.approved_at:null;
  const when=typeof p.scheduled_at==='string'?p.scheduled_at:null;
  return p.status==='publishing'&&!!approvedAt&&p.approved_version===p.version&&!!when&&Date.parse(when)<=Date.now()&&typeof p.content==='string'&&!!p.content.trim()&&(p.type!=='video'||(typeof p.media_urn==='string'&&/^urn:li:video:[\w-]+$/.test(p.media_urn)));
 }
 export async function GET(req:NextRequest){
- if(!validSecret(req.headers.get('authorization')||''))return json({error:'Unauthorized'},401);
+ if(!validSecret(req.headers.get('authorization')||'')&&!validSignedCron(req))return json({error:'Unauthorized'},401);
  const db=adminDb();const {data:claimed,error}=await db.rpc('claim_due_posts',{p_limit:5});if(error)return json({error:'Unable to claim due posts'},500);
  const results:unknown[]=[];
  for(const p of claimed||[]){
