@@ -14,8 +14,10 @@ jobs:
           PUBLIC_APP_URL: ${{ secrets.PUBLIC_APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          test -n "$PUBLIC_APP_URL"
-          test -n "$CRON_SECRET"
+          if [ -z "$PUBLIC_APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Skipping scheduler: required secrets are not configured yet"
+            exit 0
+          fi
           curl --fail-with-body --silent --show-error --max-time 65 \
             --header "Authorization: Bearer ${CRON_SECRET}" \
             "${PUBLIC_APP_URL%/}/api/cron/publish"
