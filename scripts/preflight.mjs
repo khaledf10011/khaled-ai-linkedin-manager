@@ -1,7 +1,13 @@
 // Run: node --env-file=.env.local scripts/preflight.mjs (Node.js 20+)
 // Never print credentials or tokens to the terminal.
-const required=['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','OWNER_EMAIL','APP_URL','LINKEDIN_CLIENT_ID','LINKEDIN_CLIENT_SECRET','TOKEN_ENCRYPTION_KEY','CRON_SECRET'];
+const required=['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_ANON_KEY','OWNER_EMAIL','APP_URL','LINKEDIN_CLIENT_ID','LINKEDIN_CLIENT_SECRET','TOKEN_ENCRYPTION_KEY','CRON_SECRET'];
 let errors=0;
+const serverKey=process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+if (!serverKey.trim() || /^(YOUR_|ANOTHER_RANDOM|64_CHARACTER)/.test(serverKey)) {
+ console.log('✗ SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY): مفقود/تجريبي');
+ errors++;
+} else console.log('✓ Supabase server key: محدد');
+
 for (const key of required){
  const value=(process.env[key]||'').trim();const valid=value && !/^(YOUR_|ANOTHER_RANDOM|64_CHARACTER)/.test(value) && !value.includes('YOUR-PROJECT');
  console.log(`${valid?'✓':'✗'} ${key}: ${valid?'محدد':'مفقود/تجريبي'}`);if(!valid)errors++;
