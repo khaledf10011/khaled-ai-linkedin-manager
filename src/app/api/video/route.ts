@@ -1,14 +1,13 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { adminDb } from '@/lib/db';
-import { ownerOrThrow } from '@/lib/auth';
+import { ownerOrThrow,serverAuth } from '@/lib/auth';
 import { apiError,json,requireSameOrigin } from '@/lib/http';
 import { videoEdit,shotstack,shotstackEnvironment } from '@/lib/shotstack';
 export const dynamic='force-dynamic';
 const Settings=z.object({post_id:z.string().uuid(),duration:z.union([z.literal(15),z.literal(30),z.literal(60),z.literal(90)]),aspect:z.enum(['9:16','16:9','1:1']),voice:z.boolean(),music:z.boolean(),visuals:z.boolean()});
 export async function POST(req:NextRequest){try{
  requireSameOrigin(req);const owner=await ownerOrThrow();const settings=Settings.parse(await req.json());
- const db=adminDb();const {data:post,error:readError}=await db.from('posts').select('id,title,content,type,status').eq('user_id',owner.id).eq('id',settings.post_id).single();
+ const db=await serverAuth();const {data:post,error:readError}=await db.from('posts').select('id,title,content,type,status').eq('user_id',owner.id).eq('id',settings.post_id).single();
  if(readError||!post||post.type!=='video'||['publishing','published'].includes(post.status))throw new Error('احفظ سيناريو فيديو قابل للتعديل قبل إنشاء الفيديو');
  const {data:latest}=await db.from('video_renders').select('status').eq('user_id',owner.id).eq('post_id',post.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
  if(latest&&!['failed','done'].includes(latest.status))throw new Error('يوجد فيديو قيد المعالجة، راجع حالته قبل طلب جديد');
@@ -20,7 +19,7 @@ export async function POST(req:NextRequest){try{
 }catch(e){return apiError(e);}}
 export async function GET(req:NextRequest){try{
  const owner=await ownerOrThrow();const postId=z.string().uuid().parse(req.nextUrl.searchParams.get('post_id'));
- const db=adminDb();const {data:job,error}=await db.from('video_renders').select('*').eq('user_id',owner.id).eq('post_id',postId).order('created_at',{ascending:false}).limit(1).maybeSingle();if(error)throw error;if(!job)return json({render:null});
+ const db=await serverAuth();const {data:job,error}=await db.from('video_renders').select('*').eq('user_id',owner.id).eq('post_id',postId).order('created_at',{ascending:false}).limit(1).maybeSingle();if(error)throw error;if(!job)return json({render:null});
  if(!['failed','done'].includes(job.status)){
   const remote=await shotstack(`/render/${encodeURIComponent(job.provider_id)}`,{},job.provider_env);
   const status=remote.response?.status||'queued';const url=typeof remote.response?.url==='string' && /^https:\/\//.test(remote.response.url)?remote.response.url:null;
