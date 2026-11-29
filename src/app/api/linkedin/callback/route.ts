@@ -18,7 +18,7 @@ export async function GET(req:NextRequest){
   const token=await response.json();if(!response.ok||!token.access_token)throw new Error('LinkedIn OAuth token exchange failed');
   const profileRes=await fetch('https://api.linkedin.com/v2/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`},signal:AbortSignal.timeout(15000)});
   const profile=await profileRes.json();if(!profileRes.ok||!profile.sub)throw new Error('LinkedIn did not provide a member identifier');
-  const {error}=(await serverAuth()).from('linkedin_accounts').upsert({user_id:user.id,person_id:String(profile.sub),display_name:profile.name||profile.given_name||null,access_token_enc:encryptToken(token.access_token),expires_at:Number(token.expires_in)>0?new Date(Date.now()+Number(token.expires_in)*1000).toISOString():null,scopes:token.scope||'openid profile w_member_social',updated_at:new Date().toISOString()});
+  const {error}=await (await serverAuth()).from('linkedin_accounts').upsert({user_id:user.id,person_id:String(profile.sub),display_name:profile.name||profile.given_name||null,access_token_enc:encryptToken(token.access_token),expires_at:Number(token.expires_in)>0?new Date(Date.now()+Number(token.expires_in)*1000).toISOString():null,scopes:token.scope||'openid profile w_member_social',updated_at:new Date().toISOString()});
   if(error)throw error;
   return redirect('success');
  }catch{return redirect('error');}
