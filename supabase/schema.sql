@@ -209,3 +209,61 @@ alter table public.video_renders enable row level security;
 create index if not exists post_events_post_id_idx on public.post_events(post_id);
 create index if not exists post_metrics_post_id_idx on public.post_metrics(post_id);
 create index if not exists video_renders_post_id_idx on public.video_renders(post_id);
+
+-- Daily drafts prepared for Riyadh workdays.
+alter table public.posts add column if not exists daily_for date;
+
+alter table public.posts drop constraint if exists posts_daily_workday;
+alter table public.posts add constraint posts_daily_workday
+  check (daily_for is null or (type = 'text' and extract(dow from daily_for) between 0 and 4));
+
+create unique index if not exists posts_owner_daily_for_idx
+  on public.posts (user_id, daily_for) where daily_for is not null;
+
+create or replace function public.save_linkedin_daily_draft(
+  p_owner uuid, p_day date, p_title text, p_content text
+)
+returns uuid language plpgsql security invoker set search_path = '' as $$
+declare
+  local_today date := (now() at time zone 'Asia/Riyadh')::date;
+  saved_id uuid;
+begin
+  if p_day is null or p_day not between local_today and local_today + 7
+    or extract(dow from p_day) not between 0 and 4 then
+    raise exception 'Daily drafts are only available on upcoming Riyadh workdays';
+  end if;
+  if not exists (select 1 from public.owner_settings where user_id = p_owner for update) then
+    raise exception 'Owner settings missing';
+  end if;
+
+  select id into saved_id from public.posts where user_id = p_owner and daily_for = p_day;
+  if found then
+    return saved_id;
+  end if;
+
+  if coalesce(char_length(trim(p_title)), 0) not between 1 and 180
+    or coalesce(char_length(trim(p_content)), 0) not between 1 and 3000 then
+    raise exception 'Invalid daily draft title or content';
+  end if;
+
+  if exists (
+    select 1 from public.posts where user_id = p_owner
+      and (lower(regexp_replace(title, '[^[:alnum:]]', '', 'g')) =
+           lower(regexp_replace(p_title, '[^[:alnum:]]', '', 'g'))
+        or lower(regexp_replace(content, '[^[:alnum:]]', '', 'g')) =
+           lower(regexp_replace(p_content, '[^[:alnum:]]', '', 'g')))
+  ) then
+    raise exception 'Daily draft repeats a saved post';
+  end if;
+
+  insert into public.posts (user_id, daily_for, title, content, type, status)
+  values (p_owner, p_day, trim(p_title), trim(p_content), 'text', 'draft')
+  returning id into saved_id;
+  return saved_id;
+end;
+$$;
+
+revoke all on function public.save_linkedin_daily_draft(uuid, date, text, text)
+  from public, anon, authenticated;
+grant execute on function public.save_linkedin_daily_draft(uuid, date, text, text)
+  to service_role;

@@ -2,9 +2,10 @@ import { NextRequest } from 'next/server';
 import { ownerOrThrow,serverAuth } from '@/lib/auth';
 import { apiError,json,requireSameOrigin } from '@/lib/http';
 import { z } from 'zod';
+import { riyadhDate } from '@/lib/daily';
 export const dynamic='force-dynamic';
 const PostInput=z.object({title:z.string().trim().min(1).max(180),content:z.string().trim().min(1).max(3000),type:z.enum(['text','video']).default('text'),media_urn:z.string().max(200).nullable().optional()});
-export async function GET(){try{const user=await ownerOrThrow();const db=await serverAuth();const {data,error}=await db.from('posts').select('*').eq('user_id',user.id).order('created_at',{ascending:false}).limit(250);if(error)throw error;return json({posts:data||[]});}catch(e){return apiError(e);}}
+export async function GET(){try{const user=await ownerOrThrow();const db=await serverAuth();const {data,error}=await db.from('posts').select('*').eq('user_id',user.id).or(`daily_for.is.null,daily_for.lte.${riyadhDate()}`).order('created_at',{ascending:false}).limit(250);if(error)throw error;return json({posts:data||[]});}catch(e){return apiError(e);}}
 export async function POST(req:NextRequest){try{requireSameOrigin(req);const user=await ownerOrThrow();const input=PostInput.parse(await req.json());const db=await serverAuth();const {data,error}=await db.from('posts').insert({user_id:user.id,...input,media_urn:input.media_urn||null,status:'draft'}).select('*').single();if(error)throw error;return json({post:data},201);}catch(e){return apiError(e);}}
 export async function PATCH(req:NextRequest){try{
  requireSameOrigin(req);const user=await ownerOrThrow();const body=await req.json();const id=z.string().uuid().parse(body.id);const action=z.enum(['edit','review','approve','reject','schedule','reschedule','unschedule']).parse(body.action);
