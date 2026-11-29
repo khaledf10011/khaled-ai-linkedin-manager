@@ -1,0 +1,21 @@
+# Scheduled requests may be delayed by GitHub Actions. Exact-minute guarantees are not provided.
+name: Process approved LinkedIn posts
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call private scheduler
+        env:
+          PUBLIC_APP_URL: ${{ secrets.PUBLIC_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$PUBLIC_APP_URL"
+          test -n "$CRON_SECRET"
+          curl --fail-with-body --silent --show-error --max-time 65 \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${PUBLIC_APP_URL%/}/api/cron/publish"
