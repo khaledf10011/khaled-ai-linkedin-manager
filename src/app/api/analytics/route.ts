@@ -4,7 +4,7 @@ import { ownerOrThrow,serverAuth } from '@/lib/auth';
 import { apiError,json,requireSameOrigin } from '@/lib/http';
 export const dynamic='force-dynamic';
 const Metric=z.object({post_id:z.string().uuid(),views:z.number().int().min(0).max(2_000_000_000),likes:z.number().int().min(0).max(2_000_000_000),comments:z.number().int().min(0).max(2_000_000_000),reposts:z.number().int().min(0).max(2_000_000_000)});
-export async function GET(){try{const u=await ownerOrThrow();const {data,error}=await await serverAuth().from('post_metrics').select('post_id,views,likes,comments,reposts,origin,recorded_at').eq('user_id',u.id).limit(250);if(error)throw error;return json({metrics:data||[]});}catch(e){return apiError(e);}}
+export async function GET(){try{const u=await ownerOrThrow();const {data,error}=(await serverAuth()).from('post_metrics').select('post_id,views,likes,comments,reposts,origin,recorded_at').eq('user_id',u.id).limit(250);if(error)throw error;return json({metrics:data||[]});}catch(e){return apiError(e);}}
 export async function POST(req:NextRequest){try{
  requireSameOrigin(req);const u=await ownerOrThrow();const raw=z.object({rows:z.array(Metric).min(1).max(250)}).parse(await req.json());
  const ids=raw.rows.map(r=>r.post_id);
