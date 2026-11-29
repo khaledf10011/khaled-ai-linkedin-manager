@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { ownerOrThrow } from '@/lib/auth';
-import { adminDb } from '@/lib/db';
+import { ownerOrThrow,serverAuth } from '@/lib/auth';
 import { apiError,json,requireSameOrigin } from '@/lib/http';
 export const dynamic='force-dynamic';
 const Request=z.object({instruction:z.string().trim().min(8).max(600),language:z.enum(['ar','en']).default('ar')});
@@ -13,6 +12,6 @@ export async function POST(req:NextRequest){try{
  const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${secret}`,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.OPENAI_MODEL||'gpt-4.1-mini',messages:[{role:'system',content:system},{role:'user',content:instruction}],response_format:{type:'json_object'},temperature:0.65}),signal:AbortSignal.timeout(50000)});
  const data=await response.json();if(!response.ok)throw new Error(`تعذر إنشاء المسودات: ${data.error?.message||response.status}`);
  const result=Response.parse(JSON.parse(data.choices?.[0]?.message?.content||'{}'));
- const db=adminDb();const {data:posts,error}=await db.from('posts').insert(result.items.map(p=>({...p,user_id:owner.id,status:'draft',media_urn:null}))).select('id,title,type,status');if(error)throw error;
+ const db=await serverAuth();const {data:posts,error}=await db.from('posts').insert(result.items.map(p=>({...p,user_id:owner.id,status:'draft',media_urn:null}))).select('id,title,type,status');if(error)throw error;
  return json({explanation:result.explanation,posts:posts||[],notice:'تم حفظ مسودات فقط؛ لم يُعتمد أو يُجدول أو يُنشر أي محتوى.'});
 }catch(e){return apiError(e);}}
