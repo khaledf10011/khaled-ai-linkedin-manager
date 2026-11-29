@@ -204,3 +204,8 @@ create table if not exists public.video_renders (
 );
 create index if not exists renders_owner_post_idx on public.video_renders(user_id,post_id,created_at desc);
 alter table public.video_renders enable row level security;
+
+-- Additional indexes for foreign-key relations (safe to rerun).
+create index if not exists post_events_post_id_idx on public.post_events(post_id);
+create index if not exists post_metrics_post_id_idx on public.post_metrics(post_id);
+create index if not exists video_renders_post_id_idx on public.video_renders(post_id);
